@@ -1,0 +1,1949 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cinego - Movie Ticket Booking</title>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'cinego-nav': '#FFFFFF',
+                        'cinego-bg': '#F7F8FC',
+                    }
+                },
+            },
+        };
+    </script>
+    <style>
+        /* Custom Styles */
+        html,
+        body {
+            height: 100%;
+            margin: 0;
+            font-family: 'Inter', 'sans-serif';
+            background-color: #F7F8FC;
+        }
+
+        .page {
+            display: none;
+            animation: fadeIn 0.5s ease-in-out;
+            min-height: calc(100vh - 160px);
+        }
+
+        .page.active { display: block; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Seat Map Styles */
+        .seat {
+            width: 30px; height: 30px;
+            border: 2px solid #6366F1; border-radius: 5px;
+            cursor: pointer; transition: background-color 0.2s, color 0.2s;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 10px; font-weight: bold; color: #6366F1;
+        }
+        .seat.selected { background-color: #6366F1; color: white; }
+        .seat.occupied { background-color: #E5E7EB; border-color: #D1D5DB; color: #9CA3AF; cursor: not-allowed; }
+        .seat.gap { width: 30px; height: 30px; border: none; background: none; cursor: default; }
+
+        .screen { height: 8px; background-color: #4F46E5; border-radius: 3px; box-shadow: 0 0 15px 1px rgba(79,70,229,0.7); margin-bottom: 24px; }
+
+        /* Carousel */
+        .carousel { position: relative; overflow: hidden; border-radius: 0.5rem; }
+        .carousel-inner { display: flex; }
+        .carousel-item { min-width: 100%; position: absolute; top: 0; left: 0; width: 100%; opacity: 0; transition: opacity 1s ease-in-out; z-index: 1; }
+        .carousel-item.active { opacity: 1; position: relative; z-index: 2; }
+
+        .hero-text { text-shadow: 1px 1px 3px rgba(0,0,0,0.4); }
+
+        .carousel-btn { position: absolute; top: 50%; transform: translateY(-50%); background-color: rgba(0,0,0,0.3); color: white; border: none; border-radius: 50%; width: 40px; height: 40px; cursor: pointer; z-index: 10; transition: background-color .2s; }
+        .carousel-btn:hover { background-color: rgba(0,0,0,0.5); }
+        .carousel-btn.prev { left: 10px; } .carousel-btn.next { right: 10px; }
+        .carousel-dots { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 10; }
+        .carousel-dot { width: 10px; height: 10px; border-radius: 50%; background-color: rgba(255,255,255,0.5); cursor: pointer; transition: background-color .2s; }
+        .carousel-dot.active { background-color: white; }
+
+        /* Modal */
+        .modal-overlay { position: fixed; inset: 0; background-color: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 50; opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility .3s ease; }
+        .modal-overlay.active { opacity: 1; visibility: visible; }
+        .modal-content { background: white; padding: 24px; border-radius: 12px; width: 90%; max-width: 420px; transform: scale(.95); transition: transform .3s ease; }
+        .modal-overlay.active .modal-content { transform: scale(1); }
+
+        .btn-hover-effect { transition: all .2s ease-in-out; }
+        .btn-hover-effect:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,.1); }
+
+        .or-divider { display: flex; align-items: center; gap: 12px; margin: 16px 0; }
+        .or-divider hr { flex: 1; border: 0; height: 1px; background: #E5E7EB; }
+        .icon-btn { display:flex; align-items:center; justify-content:center; gap:8px; }
+    </style>
+</head>
+
+<body class="bg-cinego-bg text-gray-800">
+
+    <div id="login-page" class="flex items-center justify-center min-h-screen p-4">
+        <div class="w-full max-w-md">
+            <div class="flex justify-center items-center space-x-2 mb-8">
+                <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                    class="text-indigo-600">
+                    <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                    <path d="M7 4v16"></path><path d="M17 4v16"></path><path d="M2 9h20"></path><path d="M2 15h20"></path>
+                    <path d="M9 4v0"></path><path d="M15 4v0"></path><path d="M9 20v0"></path><path d="M15 20v0"></path>
+                </svg>
+                <span class="text-4xl font-bold text-indigo-600">Cinego</span>
+            </div>
+
+            <div id="login-form-container" class="bg-white p-8 rounded-lg shadow-xl">
+                <h2 class="text-2xl font-bold text-center text-gray-900 mb-6">Welcome Back!</h2>
+                <form id="login-form" class="space-y-4">
+                    <div>
+                        <label for="login-email" class="block text-sm font-medium text-gray-700">Email</label>
+                        <input type="email" id="login-email" required
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label for="login-password" class="block text-sm font-medium text-gray-700">Password</label>
+                        <input type="password" id="login-password" required
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+                    <p id="login-error" class="text-red-600 text-sm text-center hidden"></p>
+                    <button type="submit"
+                        class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg text-lg btn-hover-effect">Login</button>
+                </form>
+
+                <div class="or-divider">
+                    <hr><span class="text-xs uppercase text-gray-500">or</span><hr>
+                </div>
+
+                <button id="google-login-btn"
+                    class="w-full border border-gray-300 hover:bg-gray-50 text-gray-800 font-medium py-2 px-4 rounded-lg btn-hover-effect icon-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.8 31.9 29.3 35 24 35c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.9 5 29.7 3 24 3 12.3 3 3 12.3 3 24s9.3 21 21 21c10.8 0 20-7.8 20-21 0-1.3-.1-2.5-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.4 16.1 18.8 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.9 5 29.7 3 24 3c-7.5 0-13.9 3.4-17.7 8.7z"/><path fill="#4CAF50" d="M24 45c5.2 0 10.1-1.8 13.8-5l-6.4-5.2c-2.1 1.4-4.8 2.2-7.4 2.2-5.3 0-9.8-3.1-11.5-7.5l-6.6 5.1C9.9 40.6 16.4 45 24 45z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-1 2.9-3 5.3-5.7 6.9l.1.1 6.4 5.2c-.5.4 8.9-5.2 8.9-16.2 0-1.3-.1-2.5-.4-3.5z"/></svg>
+                    Continue with Google
+                </button>
+
+                <div class="mt-3 space-y-2">
+                    <div>
+                        <label for="phone-input" class="block text-sm font-medium text-gray-700">Phone (E.164 format, e.g. +91XXXXXXXXXX)</label>
+                        <input type="tel" id="phone-input" placeholder="+91XXXXXXXXXX"
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+                    <div id="recaptcha-container"></div>
+                    <div class="flex gap-2">
+                        <button id="phone-send-otp"
+                            class="flex-1 border border-gray-300 hover:bg-gray-50 text-gray-800 font-medium py-2 px-4 rounded-lg btn-hover-effect">
+                            Send OTP
+                        </button>
+                        <input type="text" id="otp-input" placeholder="Enter OTP" class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+                        <button id="phone-verify-otp"
+                            class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg btn-hover-effect">
+                            Verify & Login
+                        </button>
+                    </div>
+                    <p id="phone-error" class="text-red-600 text-sm text-center hidden"></p>
+                </div>
+
+                <p class="text-sm text-center text-gray-600 mt-4">
+                    Don't have an account?
+                    <button id="show-signup-btn"
+                        class="font-medium text-indigo-600 hover:text-indigo-500">Sign Up</button>
+                </p>
+            </div>
+
+            <div id="signup-form-container" class="bg-white p-8 rounded-lg shadow-xl hidden">
+                <h2 class="text-2xl font-bold text-center text-gray-900 mb-6">Create Account</h2>
+                <form id="signup-form" class="space-y-4">
+                    <div>
+                        <label for="signup-email" class="block text-sm font-medium text-gray-700">Email</label>
+                        <input type="email" id="signup-email" required
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label for="signup-password" class="block text-sm font-medium text-gray-700">Password</label>
+                        <input type="password" id="signup-password" required
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label for="signup-confirm-password"
+                            class="block text-sm font-medium text-gray-700">Confirm Password</label>
+                        <input type="password" id="signup-confirm-password" required
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+                    <p id="signup-error" class="text-red-600 text-sm text-center hidden"></p>
+                    <button type="submit"
+                        class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg text-lg btn-hover-effect">Sign
+                        Up</button>
+                </form>
+                <p class="text-sm text-center text-gray-600 mt-4">
+                    Already have an account?
+                    <button id="show-login-btn"
+                        class="font-medium text-indigo-600 hover:text-indigo-500">Login</button>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div id="app-page" class="hidden">
+        <div id="app-container" class="min-h-full flex flex-col">
+
+            <header class="bg-cinego-nav shadow-md sticky top-0 z-40 bg-gradient-to-b from-white to-gray-50">
+                <nav class="container mx-auto px-4 sm:px-6 lg:px-8">
+                    <div class="flex justify-between items-center h-16">
+                        <div class="flex-shrink-0 flex items-center">
+                            <button id="logo-btn"
+                                class="flex items-center space-x-2 text-2xl font-bold text-indigo-600">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                    stroke-linejoin="round" class="text-indigo-600">
+                                    <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                                    <path d="M7 4v16"></path><path d="M17 4v16"></path><path d="M2 9h20"></path><path d="M2 15h20"></path>
+                                    <path d="M9 4v0"></path><path d="M15 4v0"></path><path d="M9 20v0"></path><path d="M15 20v0"></path>
+                                </svg>
+                                <span>Cinego</span>
+                            </button>
+                        </div>
+
+                        <div class="hidden sm:flex sm:items-center sm:space-x-8">
+                            <button id="nav-movies"
+                                class="text-gray-700 hover:text-indigo-600 font-medium transition-colors">Now
+                                Showing</button>
+                            <button id="nav-bookings"
+                                class="text-gray-700 hover:text-indigo-600 font-medium transition-colors">My
+                                Bookings</button>
+                            <button id="nav-theaters"
+                                class="text-gray-700 hover:text-indigo-600 font-medium transition-colors">Theaters</button>
+                            <button id="nav-about"
+                                class="text-gray-700 hover:text-indigo-600 font-medium transition-colors">About
+                                Us</button>
+                        </div>
+
+                        <div class="flex items-center space-x-4">
+                            <div id="search-bar-container" class="hidden sm:flex items-center">
+                                <input type="text" id="movie-search-bar" placeholder="Search..."
+                                    class="w-full px-3 py-1.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+
+                            <div id="auth-container" class="flex items-center">
+                                <div id="user-nav-container" class="hidden items-center space-x-3">
+                                    <span id="user-email"
+                                        class="text-sm font-medium text-gray-700 hidden sm:block truncate max-w-[150px]"></span>
+                                    <button id="logout-btn"
+                                        class="text-sm font-medium text-gray-700 hover:text-indigo-600">Logout</button>
+                                </div>
+                            </div>
+
+                            <div class="flex sm:hidden">
+                                <button id="mobile-menu-btn" type="button"
+                                    class="inline-flex items-center justify-center p-2 rounded-md text-gray-500 hover:text-indigo-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
+                                    <span class="sr-only">Open main menu</span>
+                                    <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none"
+                                        viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M4 6h16M4 12h16M4 18h16"></path>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </nav>
+
+                <div id="mobile-menu" class="sm:hidden hidden">
+                    <div class="px-2 pt-2 pb-3 space-y-1">
+                        <button id="mobile-nav-movies"
+                            class="w-full text-left text-gray-700 hover:bg-gray-50 hover:text-indigo-600 block px-3 py-2 rounded-md text-base font-medium">Now
+                            Showing</button>
+                        <button id="mobile-nav-bookings"
+                            class="w-full text-left text-gray-700 hover:bg-gray-50 hover:text-indigo-600 block px-3 py-2 rounded-md text-base font-medium">My
+                            Bookings</button>
+                        <button id="mobile-nav-theaters"
+                            class="w-full text-left text-gray-700 hover:bg-gray-50 hover:text-indigo-600 block px-3 py-2 rounded-md text-base font-medium">Theaters</button>
+                        <button id="mobile-nav-about"
+                            class="w-full text-left text-gray-700 hover:bg-gray-50 hover:text-indigo-600 block px-3 py-2 rounded-md text-base font-medium">About
+                            Us</button>
+                        <button id="mobile-logout-btn"
+                            class="w-full text-left text-red-600 hover:bg-gray-50 hover:text-red-700 block px-3 py-2 rounded-md text-base font-medium">Logout</button>
+                    </div>
+                </div>
+            </header>
+
+            <main class="container mx-auto p-4 sm:p-6 lg:p-8 flex-grow">
+                <div id="error-message"
+                    class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg relative my-4"
+                    role="alert">
+                    <strong class="font-bold">Error:</strong>
+                    <span class="block sm:inline" id="error-text">Something went wrong.</span>
+                </div>
+
+                <section id="movie-selection-page" class="page">
+
+                    <div id="hero-carousel"
+                        class="carousel w-full max-w-5xl h-48 sm:h-64 md:h-96 mx-auto mb-8 shadow-xl">
+                        <div class="carousel-inner h-full">
+                            </div>
+                        <button class="carousel-btn prev">&#10094;</button>
+                        <button class="carousel-btn next">&#10095;</button>
+                        <div class="carousel-dots">
+                            </div>
+                    </div>
+
+                    <h1 class="text-3xl md:text-4xl font-bold text-center mb-8 text-indigo-600">Now Showing</h1>
+
+                    <div id="movie-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 lg:gap-8">
+                        </div>
+                </section>
+
+                <section id="theater-selection-page" class="page">
+                    <div class="max-w-3xl mx-auto">
+                        <button id="back-to-movies-btn-theater" class="mb-4 text-indigo-600 hover:text-indigo-800 font-medium flex items-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd" />
+                            </svg>
+                            Back to Movies
+                        </button>
+                        
+                        <div id="showtimes-date-bar" class="flex flex-wrap gap-2 mb-4 p-4 bg-white rounded-lg shadow-md">
+                            </div>
+                        <div class="bg-white shadow-lg rounded-lg p-8">
+                            <h1 class="text-3xl font-bold text-gray-900 mb-6">Select a Show</h1>
+                            <div id="theater-selection-list" class="space-y-4">
+                                </div>
+                        </div>
+                    </div>
+                </section>
+
+
+                <section id="seat-selection-page" class="page">
+                    <div class="max-w-6xl mx-auto">
+                        <button id="back-to-theaters-btn"
+                            class="mb-4 text-indigo-600 hover:text-indigo-800 font-medium flex items-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20"
+                                fill="currentColor">
+                                <path fill-rule="evenodd"
+                                    d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z"
+                                    clip-rule="evenodd" />
+                            </svg>
+                            Back to Shows
+                        </button>
+
+                        <div class="bg-white rounded-lg shadow-lg overflow-hidden mb-6">
+                            <div class="md:flex">
+                                <div class="md:w-1/3">
+                                    <img id="detail-movie-poster" src="" alt="Movie Poster"
+                                        class="h-64 w-full object-cover md:h-full">
+                                </div>
+                                <div class="md:w-2/3 p-6">
+                                    <h1 id="detail-movie-title" class="text-3xl font-bold text-gray-900 mb-2">Movie Title
+                                    </h1>
+                                    <p id="detail-movie-genre"
+                                        class="text-sm font-semibold text-indigo-600 uppercase mb-2">Genre</p>
+                                    <p id="detail-theater-name" class="text-lg font-semibold text-gray-800"></p>
+                                    <p id="detail-theater-location" class="text-sm text-gray-600 mb-4"></p>
+                                    
+                                    <p id="detail-movie-description" class="text-gray-600 text-base mb-4">Movie
+                                        description...</p>
+
+                                    <div class="flex items-center mb-4 space-x-4">
+                                        <span class="text-gray-800"><strong class="font-medium">Rating:</strong> <span
+                                                id="detail-movie-rating"></span></span>
+                                        <span class="text-gray-800"><strong class="font-medium">Language:</strong> <span
+                                                id="detail-movie-lang"></span></span>
+                                    </div>
+                                    <hr class="my-4">
+                                    <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2">
+                                        <button id="ai-summary-btn"
+                                            class="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center justify-center btn-hover-effect">
+                                            ✨ Generate AI Summary
+                                        </button>
+                                        <button id="ai-reasons-btn"
+                                            class="flex-1 bg-green-500 hover:bg-green-600 text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center justify-center btn-hover-effect">
+                                            ✨ Why You'll Like This
+                                        </button>
+                                    </div>
+                                    <div id="ai-output"
+                                        class="mt-4 p-4 bg-gray-50 border border-gray-200 rounded-lg text-gray-700 text-sm hidden">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-lg shadow-lg p-6 mb-6 hidden">
+                            
+                            <div id="date-selection" class="flex flex-wrap gap-2">
+                                </div>
+                            <div id="time-selection-container" class="hidden">
+                                <h2 class="text-xl font-semibold mb-3">2. Select a Time</h2>
+                                <div id="time-selection" class="flex flex-wrap gap-2">
+                                    </div>
+                            </div>
+                        </div>
+
+                        <div id="seat-map-container">
+                            <h2 class="text-xl font-semibold mb-4 text-center">Select Seats</h2>
+                            <div class="bg-white rounded-lg shadow-lg p-4 sm:p-6 overflow-x-auto">
+                                <div class="max-w-md mx-auto">
+                                    <div class="screen"></div>
+                                    <div class="text-center text-sm text-gray-500 mb-4">SCREEN</div>
+                                    <div id="seat-map" class="grid grid-cols-8 gap-2">
+                                        </div>
+                                    <div class="flex justify-center space-x-4 mt-6">
+                                        <div class="flex items-center">
+                                            <div class="seat w-5 h-5 mr-1"></div>
+                                            <span class="text-sm">Available</span>
+                                        </div>
+                                        <div class="flex items-center">
+                                            <div class="seat selected w-5 h-5 mr-1"></div>
+                                            <span class="text-sm">Selected</span>
+                                        </div>
+                                        <div class="flex items-center">
+                                            <div class="seat occupied w-5 h-5 mr-1"></div>
+                                            <span class="text-sm">Occupied</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="booking-summary"
+                            class="sticky bottom-0 bg-white shadow-[0_-4px_10px_-5px_rgba(0,0,0,0.1)] rounded-t-lg p-4 mt-8 -mx-4 -mb-8 sm:-mx-6 sm:-mb-8 lg:-mx-8 lg:-mb-8 border-t border-gray-200">
+                            <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center">
+                                <div class="text-center md:text-left mb-4 md:mb-0">
+                                    <p class="text-lg font-medium text-gray-600">Selected Seats: <span
+                                            id="selected-seats-text"
+                                            class="font-bold text-indigo-600">None</span></p>
+                                    <p class="text-xl font-bold text-gray-900">Total Price: <span
+                                            id="total-price-text" class="text-indigo-600">Rs 0</span></p>
+                                </div>
+                                <div class="w-full md:w-auto">
+                                    <button id="book-now-btn"
+                                        class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-8 rounded-lg text-lg shadow-lg flex items-center justify-center btn-hover-effect">
+                                        Book Now
+                                    </button>
+                                    <p id="booking-error" class="text-red-600 text-sm mt-2 text-center hidden">Please
+                                        select a time and at least one seat.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="confirmation-page" class="page">
+                    <div class="max-w-md mx-auto bg-white shadow-lg rounded-lg p-8 text-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-20 text-green-500 mx-auto"
+                            viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd"
+                                d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                                clip-rule="evenodd" />
+                        </svg>
+                        <h1 class="text-3xl font-bold text-gray-900 mt-4 mb-2">Booking Confirmed!</h1>
+                        <p class="text-gray-600 text-lg mb-6">Thank you for your purchase. Your tickets are booked.</p>
+                        <div class="bg-gray-50 rounded-lg p-4 text-left">
+                            <h2 class="text-xl font-semibold mb-3 text-gray-800">Your Booking Details</h2>
+                            <p class="mb-1"><strong class="font-medium">Movie:</strong> <span
+                                    id="confirm-movie"></span></p>
+                            <p class="mb-1"><strong class="font-medium">Theater:</strong> <span
+                                    id="confirm-theater"></span></p>
+                            <p class="mb-1"><strong class="font-medium">Date:</strong> <span id="confirm-date"></span>
+                            </p>
+                            <p class="mb-1"><strong class="font-medium">Time:</strong> <span id="confirm-time"></span>
+                            </p>
+                            <p><strong class="font-medium">Seats:</strong> <span id="confirm-seats"
+                                    class="font-bold text-indigo-600"></span></p>
+                        </div>
+                        <button id="back-to-home-btn"
+                            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-lg mt-6 text-lg transition-colors btn-hover-effect">Book
+                            Another Movie</button>
+                    </div>
+                </section>
+
+                <section id="theaters-page" class="page">
+                    <div class="max-w-3xl mx-auto bg-white shadow-lg rounded-lg p-8">
+                        <h1 class="text-3xl font-bold text-gray-900 mb-6">Our Theaters</h1>
+                        <div id="theaters-list" class="space-y-4"></div>
+                    </div>
+                </section>
+
+                <section id="about-page" class="page">
+                    <div class="max-w-3xl mx-auto bg-white shadow-lg rounded-lg p-8">
+                        <h1 class="text-3xl font-bold text-gray-900 mb-6">About Cinego</h1>
+                        <div class="space-y-4 text-gray-700">
+                            <p>Welcome to Cinego, your new favorite destination for booking movie tickets hassle-free.
+                                We are a passionate team of developers and movie lovers who believe that the magic of
+                                cinema should start long before the movie does.</p>
+                            <p>Cinego was built with a simple idea: to create a booking experience that is as clean,
+                                fast, and enjoyable as the movies themselves. We've cut the clutter, removed the
+                                confusing steps, and focused on what truly matters—getting you from "what movie?" to
+                                "what a movie!" in just a few clicks.</p>
+                            <p>Our platform uses cutting-edge technology, including Firebase for real-time seat booking
+                                and AI for personalized movie summaries, to ensure you have all the information you need
+                                at your fingertips. We're dedicated to building a seamless bridge between you and the
+                                silver screen.</p>
+                            <p>Thank you for choosing Cinego. The show is about to begin!</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="contact-page" class="page">
+                    <div class="max-w-3xl mx-auto bg-white shadow-lg rounded-lg p-8">
+                        <h1 class="text-3xl font-bold text-gray-900 mb-6">Contact Us</h1>
+                        <p class="text-lg text-gray-700 mb-6">We'd love to hear from you! Whether you have a question, a
+                            suggestion, or just want to say hi, feel free to reach out. 👋</p>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                            <div class="bg-indigo-50 p-4 rounded-lg">
+                                <h2 class="text-xl font-semibold text-indigo-700 mb-2">Email Us</h2>
+                                <p class="text-gray-800">For support or inquiries:</p>
+                                <a href="#" class="text-indigo-600 font-medium hover:underline">support@cinego.example.com</a>
+                            </div>
+                            <div class="bg-indigo-50 p-4 rounded-lg">
+                                <h2 class="text-xl font-semibold text-indigo-700 mb-2">Call Us</h2>
+                                <p class="text-gray-800">Customer service (9am - 9pm):</p>
+                                <span class="text-indigo-600 font-medium">+91 (555) 123-4567</span>
+                            </div>
+                        </div>
+
+                        <h2 class="text-2xl font-bold text-gray-800 mb-4">Send us a Message</h2>
+                        <form id="contact-form" class="space-y-4">
+                            <div>
+                                <label for="contact-name" class="block text-sm font-medium text-gray-700">Your
+                                    Name</label>
+                                <input type="text" id="contact-name" name="name" required
+                                    class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label for="contact-email" class="block text-sm font-medium text-gray-700">Your
+                                    Email</label>
+                                <input type="email" id="contact-email" name="email" required
+                                    class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label for="contact-message"
+                                    class="block text-sm font-medium text-gray-700">Message</label>
+                                <textarea id="contact-message" name="message" rows="4" required
+                                    class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"></textarea>
+                            </div>
+                            <button type="submit"
+                                class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition-colors text-lg btn-hover-effect">Send
+                                Message</button>
+                        </form>
+                        <p id="contact-success" class="text-green-600 font-medium mt-4 text-center hidden">Message sent
+                            successfully! We'll get back to you soon.</p>
+                    </div>
+                </section>
+
+                <section id="my-bookings-page" class="page">
+                    <div class="max-w-3xl mx-auto bg-white shadow-lg rounded-lg p-8">
+                        <h1 class="text-3xl font-bold text-gray-900 mb-6">My Bookings</h1>
+                        <div id="bookings-list" class="space-y-4">
+                            <p id="no-bookings-message" class="text-gray-600">You have no bookings yet. Go book a movie!</p>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+
+            <footer class="bg-white border-t border-gray-200 mt-auto">
+                <div class="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div class="flex flex-col md:flex-row justify-between items-center">
+                        <div class="text-center md:text-left mb-4 md:mb-0">
+                            <p class="text-sm text-gray-600">&copy; 2024 Cinego. All rights reserved.</p>
+                        </div>
+                        <div class="flex space-x-6">
+                            <button id="footer-contact"
+                                class="text-sm text-gray-600 hover:text-indigo-600 transition-colors">Contact
+                                Us</button>
+                        </div>
+                    </div>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <div id="auth-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-4">
+                <h2 id="auth-modal-title" class="text-xl font-bold text-gray-800">Login</h2>
+                <button id="close-auth-btn" class="text-gray-400 hover:text-gray-600 text-3xl">&times;</button>
+            </div>
+
+            <p id="auth-error" class="text-red-600 text-sm text-center hidden mb-4"></p>
+
+            <form id="auth-form" class="space-y-4">
+                <div>
+                    <label for="auth-email" class="block text-sm font-medium text-gray-700">Email</label>
+                    <input type="email" id="auth-email" required
+                        class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                </div>
+                <div>
+                    <label for="auth-password" class="block text-sm font-medium text-gray-700">Password</label>
+                    <input type="password" id="auth-password" required
+                        class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                </div>
+
+                <button id="auth-submit-btn" type="submit"
+                    class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition-colors flex items-center justify-center btn-hover-effect">
+                    Login
+                </button>
+            </form>
+
+            <div class="or-divider">
+                <hr><span class="text-xs uppercase text-gray-500">or</span><hr>
+            </div>
+
+            <button id="modal-google-btn"
+                class="w-full border border-gray-300 hover:bg-gray-50 text-gray-800 font-medium py-2 px-4 rounded-lg btn-hover-effect icon-btn">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.8 31.9 29.3 35 24 35c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.9 5 29.7 3 24 3 12.3 3 3 12.3 3 24s9.3 21 21 21c10.8 0 20-7.8 20-21 0-1.3-.1-2.5-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.4 16.1 18.8 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.9 5 29.7 3 24 3c-7.5 0-13.9 3.4-17.7 8.7z"/><path fill="#4CAF50" d="M24 45c5.2 0 10.1-1.8 13.8-5l-6.4-5.2c-2.1 1.4-4.8 2.2-7.4 2.2-5.3 0-9.8-3.1-11.5-7.5l-6.6 5.1C9.9 40.6 16.4 45 24 45z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-1 2.9-3 5.3-5.7 6.9l.1.1 6.4 5.2c-.5.4 8.9-5.2 8.9-16.2 0-1.3-.1-2.5-.4-3.5z"/></svg>
+                <span>Continue with Google</span>
+            </button>
+
+            <div class="mt-3 space-y-2">
+                <div>
+                    <label for="modal-phone-input" class="block text-sm font-medium text-gray-700">Phone (E.164)</label>
+                    <input type="tel" id="modal-phone-input" placeholder="+91XXXXXXXXXX"
+                        class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                </div>
+                <div id="recaptcha-container-modal"></div>
+                <div class="flex gap-2">
+                    <button id="modal-phone-send"
+                        class="flex-1 border border-gray-300 hover:bg-gray-50 text-gray-800 font-medium py-2 px-4 rounded-lg btn-hover-effect">
+                        Send OTP
+                    </button>
+                    <input type="text" id="modal-otp-input" placeholder="Enter OTP" class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+                    <button id="modal-phone-verify"
+                        class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg btn-hover-effect">
+                        Verify & Login
+                    </button>
+                </div>
+                <p id="modal-phone-error" class="text-red-600 text-sm text-center hidden"></p>
+            </div>
+
+            <p id="auth-toggle" class="text-center text-sm text-gray-600 mt-4 cursor-pointer">
+                Don't have an account? <span class="text-indigo-600 hover:underline">Sign up</span>
+            </p>
+        </div>
+    </div>
+
+
+    <script type="module">
+        // ===========================
+        // Firebase Imports
+        // ===========================
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import {
+            getAuth,
+            createUserWithEmailAndPassword,
+            signInWithEmailAndPassword,
+            signOut,
+            onAuthStateChanged,
+            signInAnonymously,
+            signInWithCustomToken,
+            GoogleAuthProvider,
+            signInWithPopup,
+            RecaptchaVerifier,
+            signInWithPhoneNumber
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            doc, 
+            getDoc, 
+            runTransaction, 
+            setLogLevel,
+            collection,
+            addDoc,
+            onSnapshot,
+            query,
+            updateDoc // <-- ADDED THIS FOR CANCELLATION
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ===========================
+        // Set Firebase log level (optional)
+        // ===========================
+        try { setLogLevel("debug"); } catch (e) { console.warn("Could not set Firebase log level."); }
+
+        // ===========================
+        // Firebase Config
+        // ===========================
+        // FIX: Use the environment-provided config to match the auth token.
+        const firebaseConfig = {
+            apiKey: "AIzaSyD2Rexxr9zgXlgk_QM4Bg7vviCJHrggs78",
+            authDomain: "cinego-booking-app.firebaseapp.com",
+            projectId: "cinego-booking-app",
+            storageBucket: "cinego-booking-app.firebasestorage.app",
+            messagingSenderId: "729551817659",
+            appId: "1:729551817659:web:43ea78b05c58ab8c05529e",
+            measurementId: "G-SEZKMPS4L4"
+        };
+
+
+
+        const appId = typeof __app_id !== "undefined" ? __app_id : "default-app-id";
+        const initialAuthToken = typeof __initial_auth_token !== "undefined" ? __initial_auth_token : null;
+
+        // ===========================
+        // Firebase Init
+        // ===========================
+        let app, auth, db;
+        try {
+            if (!firebaseConfig.apiKey) {
+                throw new Error("Firebase config is missing or invalid.");
+            }
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+            console.log("Firebase initialized successfully.");
+            console.log("Firebase Config Used:", firebaseConfig); // For debugging config issues
+        } catch (e) {
+            console.error("Firebase init failed:", e);
+            const loginPage = document.getElementById("login-page");
+            if (loginPage) {
+                loginPage.innerHTML = `
+                <div class="flex items-center justify-center min-h-screen">
+                    <div class="bg-white shadow-lg rounded-lg text-center p-6">
+                    <h1 class="text-2xl font-bold mb-2 text-red-600">⚠️ Connection Error</h1>
+                    <p class="text-gray-700">Could not connect to the booking service. Please refresh the page.</p>
+                    <p class="text-xs text-gray-500 mt-2">Error: ${e.message}</p>
+                    </div>
+                </div>`;
+            }
+            throw new Error("Firebase init failed.");
+        }
+
+        // --- App State ---
+        let selectedMovie = null;
+        let selectedTheater = null;
+        let selectedDate = null;
+        let selectedShowtimesDate = null; // <-- ADDED THIS
+        let selectedTime = null;
+        let selectedSeats = new Set();
+        let occupiedSeats = new Set();
+        let currentCarouselIndex = 0;
+        let carouselTimer;
+        let isLoginMode = true;
+        let isAppInitialized = false;
+        let bookingsUnsubscribe = null;
+
+        // --- Google/Phone state ---x
+        let phoneConfirmationResult = null;
+        let recaptchaVerifierLogin = null;
+        let recaptchaVerifierModal = null;
+
+        // --- Theater Data ---
+        const theaters = [
+            { id: 'pvr_saket', name: 'PVR Select Citywalk', location: 'Saket, New Delhi' },
+            { id: 'inox_jangpura', name: 'INOX Eros One', location: 'Jangpura, New Delhi' },
+            { id: 'pvr_plaza', name: 'PVR Plaza', location: 'Connaught Place, New Delhi' },
+            { id: 'dt_gurugram', name: 'DT Star Mall', location: 'Gurugram (MG Road)' },
+            { id: 'pvr_vasant_kunj', name: 'PVR Ambience Mall', location: 'Vasant Kunj, New Delhi' }
+        ];
+
+        // --- Movie Data ---
+        const moviesData = [
+            { 
+                id: 'm1', 
+                title: 'Dune: Part Two', 
+                description: 'Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who destroyed his family.', 
+                poster: 'https://i.postimg.cc/W1hLn8xk/dune.webp', 
+                price: 250, 
+                genre:'Sci-Fi / Adventure', 
+                rating:'U/A 13+', 
+                language:'English',
+                timings_by_theater: {
+                    'pvr_saket': ['10:00 AM', '1:30 PM', '5:00 PM', '9:00 PM'],
+                    'inox_jangpura': ['11:00 AM', '6:00 PM'],
+                    'pvr_plaza': ['1:00 PM', '8:30 PM'],
+                    'dt_gurugram': ['10:30 AM', '2:00 PM', '5:30 PM', '9:30 PM'],
+                    'pvr_vasant_kunj': ['10:00 AM', '5:00 PM', '9:00 PM']
+                }
+            },
+            { 
+                id: 'm2', 
+                title: 'Godzilla x Kong', 
+                description: 'The two titans clash in a spectacular battle as the origins of their shared history and connection to Skull Island are revealed.', 
+                poster: 'https://i.postimg.cc/BQCQymhk/godzilla.jpg', 
+                price: 450, 
+                genre:'Action / Sci-Fi', 
+                rating:'U/A', 
+                language:'English',
+                timings_by_theater: {
+                    'pvr_saket': ['11:00 AM', '2:30 PM', '6:00 PM', '10:00 PM'],
+                    'inox_jangpura': ['10:00 AM', '1:30 PM', '9:00 PM'],
+                    'pvr_plaza': [], // Not showing at this theater
+                    'dt_gurugram': ['11:30 AM', '3:00 PM', '6:30 PM', '10:00 PM'],
+                    'pvr_vasant_kunj': ['11:00 AM', '2:30 PM', '6:00 PM', '10:00 PM']
+                }
+            },
+            { 
+                id: 'm3', 
+                title: 'Kung Fu Panda 4', 
+                description: 'Po, the Dragon Warrior, is tapped to become the Spiritual Leader of the Valley of Peace, but he needs to find and train a new Dragon Warrior.', 
+                poster: 'https://image.tmdb.org/t/p/w1280/kDp1vUBnMpe8ak4rjgl3cLELqjU.jpg', 
+                price: 350, 
+                genre:'Animation / Family', 
+                rating:'U', 
+                language:'English',
+                timings_by_theater: {
+                    'pvr_saket': ['10:30 AM', '1:00 PM', '3:30 PM'],
+                    'inox_jangpura': ['10:15 AM', '12:45 PM'],
+                    'pvr_plaza': ['11:00 AM', '2:00 PM'],
+                    'dt_gurugram': ['10:00 AM', '12:30 PM', '3:00 PM', '5:30 PM'],
+                    'pvr_vasant_kunj': ['10:30 AM', '1:00 PM', '3:30 PM', '6:00 PM']
+                }
+            },
+            { 
+                id: 'm4', 
+                title: 'Inception', 
+                description: 'A thief who steals corporate secrets through the use of dream-sharing technology is given the inverse task of planting an idea into a target\'s subconscious.', 
+                poster: 'https://image.tmdb.org/t/p/w1280/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg', 
+                price: 500, 
+                genre:'Sci-Fi / Thriller', 
+                rating:'U/A 13+', 
+                language:'English',
+                timings_by_theater: {
+                    'pvr_saket': ['1:00 PM', '4:30 PM', '8:00 PM'],
+                    'inox_jangpura': ['4:00 PM', '8:00 PM'],
+                    'pvr_plaza': ['1:30 PM', '9:00 PM'],
+                    'dt_gurugram': ['8:30 PM'],
+                    'pvr_vasant_kunj': ['1:00 PM', '4:30 PM', '8:00 PM']
+                }
+            },
+            { 
+                id: 'm5', 
+                title: 'Interstellar', 
+                description: 'A team of explorers travel through a wormhole in space in an attempt to ensure humanity\'s survival.', 
+                poster: 'https://image.tmdb.org/t/p/w1280/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg', 
+                price: 650, 
+                genre:'Sci-Fi / Adventure', 
+                rating:'U/A', 
+                language:'English',
+                timings_by_theater: {
+                    'pvr_saket': ['12:00 PM', '4:00 PM', '8:30 PM'],
+                    'inox_jangpura': [], // Not showing
+                    'pvr_plaza': ['12:00 PM', '4:30 PM'],
+                    'dt_gurugram': ['12:00 PM', '4:00 PM', '8:30 PM'],
+                    'pvr_vasant_kunj': ['12:00 PM', '4:00 PM', '8:30 PM']
+                }
+            },
+            { 
+                id: 'm6', 
+                title: 'The Matrix', 
+                description: 'A computer hacker learns from mysterious rebels about the true nature of his reality and his role in the war against its controllers.', 
+                poster: 'https://i.postimg.cc/85wtxQrK/images-1.jpg', 
+                price: 300, 
+                genre:'Sci-Fi / Action', 
+                rating:'A', 
+                language:'English',
+                timings_by_theater: {
+                    'pvr_saket': ['2:00 PM', '9:30 PM'],
+                    'inox_jangpura': ['9:00 PM'],
+                    'pvr_plaza': ['6:00 PM'],
+                    'dt_gurugram': ['2:00 PM', '5:30 PM', '9:30 PM'],
+                    'pvr_vasant_kunj': ['5:30 PM', '9:30 PM']
+                }
+            }
+        ];
+        const carouselMovies = ['m1','m2','m3','m4','m5','m6'];
+
+        // --- DOM Elements ---
+        const loginPage = document.getElementById('login-page');
+        const appPage = document.getElementById('app-page');
+        
+        // Login/Signup Page
+        const loginForm = document.getElementById('login-form');
+        const signupForm = document.getElementById('signup-form');
+        const loginFormContainer = document.getElementById('login-form-container');
+        const signupFormContainer = document.getElementById('signup-form-container');
+        const showSignupBtn = document.getElementById('show-signup-btn');
+        const showLoginBtn = document.getElementById('show-login-btn');
+        const loginError = document.getElementById('login-error');
+        const signupError = document.getElementById('signup-error');
+
+        // New login buttons/inputs
+        const googleLoginBtn = document.getElementById('google-login-btn');
+        const phoneSendBtn = document.getElementById('phone-send-otp');
+        const phoneVerifyBtn = document.getElementById('phone-verify-otp');
+        const phoneInput = document.getElementById('phone-input');
+        const otpInput = document.getElementById('otp-input');
+        const phoneError = document.getElementById('phone-error');
+
+        // Main App Header
+        const userNavContainer = document.getElementById('user-nav-container');
+        const userEmail = document.getElementById('user-email');
+        const logoutBtn = document.getElementById('logout-btn');
+        const mobileLogoutBtn = document.getElementById('mobile-logout-btn');
+
+        // App Pages
+        const pageElements = {
+            movie: document.getElementById('movie-selection-page'),
+            theaterSelect: document.getElementById('theater-selection-page'),
+            seats: document.getElementById('seat-selection-page'),
+            confirm: document.getElementById('confirmation-page'),
+            theaters: document.getElementById('theaters-page'),
+            about: document.getElementById('about-page'),
+            contact: document.getElementById('contact-page'),
+            bookings: document.getElementById('my-bookings-page'),
+        };
+        
+        // Movie Selection
+        const movieGrid = document.getElementById('movie-grid');
+        const searchBar = document.getElementById('movie-search-bar');
+        const searchBarContainer = document.getElementById('search-bar-container');
+        const heroCarousel = document.getElementById('hero-carousel');
+        
+        // Theater Selection
+        const theaterSelectionList = document.getElementById('theater-selection-list');
+        const showtimesDateBar = document.getElementById('showtimes-date-bar'); // <-- ADDED THIS
+        const backToMoviesBtnTheater = document.getElementById('back-to-movies-btn-theater');
+
+        // Seat Selection
+        const detailMoviePoster = document.getElementById('detail-movie-poster');
+        const detailMovieTitle = document.getElementById('detail-movie-title');
+        const detailMovieGenre = document.getElementById('detail-movie-genre');
+        const detailMovieDescription = document.getElementById('detail-movie-description');
+        const detailMovieRating = document.getElementById('detail-movie-rating');
+        const detailMovieLang = document.getElementById('detail-movie-lang');
+        const detailTheaterName = document.getElementById('detail-theater-name');
+        const detailTheaterLocation = document.getElementById('detail-theater-location');
+        const dateSelection = document.getElementById('date-selection');
+        const timeSelectionContainer = document.getElementById('time-selection-container');
+        const timeSelection = document.getElementById('time-selection');
+        const seatMapContainer = document.getElementById('seat-map-container');
+        const seatMap = document.getElementById('seat-map');
+        const selectedSeatsText = document.getElementById('selected-seats-text');
+        const totalPriceText = document.getElementById('total-price-text');
+        const bookNowBtn = document.getElementById('book-now-btn');
+        const bookingError = document.getElementById('booking-error');
+        const backToTheatersBtn = document.getElementById('back-to-theaters-btn');
+        
+        // AI
+        const aiSummaryBtn = document.getElementById('ai-summary-btn');
+        const aiReasonsBtn = document.getElementById('ai-reasons-btn');
+        const aiOutput = document.getElementById('ai-output');
+        
+        // Confirmation
+        const backToHomeBtn = document.getElementById('back-to-home-btn');
+        const confirmMovie = document.getElementById('confirm-movie');
+        const confirmTheater = document.getElementById('confirm-theater');
+        const confirmDate = document.getElementById('confirm-date');
+        const confirmTime = document.getElementById('confirm-time');
+        const confirmSeats = document.getElementById('confirm-seats');
+        
+        // Contact
+        const contactForm = document.getElementById('contact-form');
+        const contactSuccess = document.getElementById('contact-success');
+
+        // My Bookings
+        const bookingsList = document.getElementById('bookings-list');
+        const noBookingsMessage = document.getElementById('no-bookings-message');
+
+        // Theaters Page
+        const theatersList = document.getElementById('theaters-list');
+
+        // Auth Modal
+        const authModal = document.getElementById("auth-modal");
+        const closeAuthBtn = document.getElementById("close-auth-btn");
+        const authForm = document.getElementById("auth-form");
+        const authEmail = document.getElementById("auth-email");
+        const authPassword = document.getElementById("auth-password");
+        const authSubmitBtn = document.getElementById("auth-submit-btn");
+        const authToggle = document.getElementById("auth-toggle");
+        const authModalTitle = document.getElementById("auth-modal-title");
+        const authError = document.getElementById("auth-error");
+
+        // Modal social/phone
+        const modalGoogleBtn = document.getElementById('modal-google-btn');
+        const modalPhoneInput = document.getElementById('modal-phone-input');
+        const modalPhoneSend = document.getElementById('modal-phone-send');
+        const modalOtpInput = document.getElementById('modal-otp-input');
+        const modalPhoneVerify = document.getElementById('modal-phone-verify');
+        const modalPhoneError = document.getElementById('modal-phone-error');
+
+        // --- Navigation ---
+        function navigateTo(pageKey) {
+            Object.values(pageElements).forEach(page => page.classList.remove('active'));
+            if (pageElements[pageKey]) pageElements[pageKey].classList.add('active');
+            window.scrollTo(0, 0);
+
+            if (pageKey === 'movie') {
+                searchBarContainer.classList.remove('hidden'); searchBarContainer.classList.add('sm:flex');
+                searchBar.value = ''; handleMovieSearch();
+            } else {
+                searchBarContainer.classList.add('hidden'); searchBarContainer.classList.remove('sm:flex');
+            }
+            
+            if (pageKey === 'bookings') { listenForBookings(); }
+            else { if (bookingsUnsubscribe) { bookingsUnsubscribe(); bookingsUnsubscribe = null; } }
+
+            document.getElementById('mobile-menu').classList.add('hidden');
+        }
+
+        function setupNavListeners() {
+            document.getElementById('logo-btn').addEventListener('click', () => navigateTo('movie'));
+            document.getElementById('nav-movies').addEventListener('click', () => navigateTo('movie'));
+            document.getElementById('nav-bookings').addEventListener('click', () => navigateTo('bookings'));
+            document.getElementById('nav-theaters').addEventListener('click', () => navigateTo('theaters'));
+            document.getElementById('nav-about').addEventListener('click', () => navigateTo('about'));
+            document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+                document.getElementById('mobile-menu').classList.toggle('hidden');
+            });
+            document.getElementById('mobile-nav-movies').addEventListener('click', () => navigateTo('movie'));
+            document.getElementById('mobile-nav-bookings').addEventListener('click', () => navigateTo('bookings'));
+            document.getElementById('mobile-nav-theaters').addEventListener('click', () => navigateTo('theaters'));
+            document.getElementById('mobile-nav-about').addEventListener('click', () => navigateTo('about'));
+            document.getElementById('footer-contact').addEventListener('click', () => navigateTo('contact'));
+        }
+
+        // --- Error Handling ---
+        function showError(message) {
+            const errorContainer = document.getElementById('error-message');
+            const errorText = document.getElementById('error-text');
+            if (errorContainer && errorText) {
+                errorText.textContent = message;
+                errorContainer.classList.remove('hidden');
+            } else {
+                console.error("DOM for error message not found. Error:", message);
+            }
+        }
+        function hideError() { document.getElementById('error-message').classList.add('hidden'); }
+
+        // --- Page: Movie Selection ---
+        function renderMovieCards() {
+            movieGrid.innerHTML = '';
+            moviesData.forEach(movie => {
+                const movieCard = document.createElement('div');
+                movieCard.className = 'movie-card bg-white rounded-lg shadow-lg overflow-hidden transform transition-all duration-300 hover:scale-105 hover:shadow-xl border border-gray-200 hover:border-indigo-500';
+                movieCard.dataset.movieId = movie.id;
+                movieCard.innerHTML = `
+                    <img src="${movie.poster}" alt="${movie.title}" class="w-full h-64 sm:h-80 md:h-96 object-cover cursor-pointer" onerror="this.onerror=null;this.src='https://placehold.co/400x600/374151/ffffff?text=${movie.title.replace(/\s/g, '+')}';">
+                    <div class="p-4">
+                        <h3 class="text-lg md:text-xl font-semibold text-gray-900 truncate mb-3">${movie.title}</h3>
+                        <button class="book-now-card-btn w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg transition-colors btn-hover-effect">
+                            Book Now
+                        </button>
+                    </div>`;
+                movieCard.querySelector('.book-now-card-btn').addEventListener('click', () => handleMovieSelect(movie.id));
+                movieCard.querySelector('img').addEventListener('click', () => handleMovieSelect(movie.id));
+                movieGrid.appendChild(movieCard);
+            });
+        }
+        
+        // === THIS FUNCTION WAS REPLACED ===
+        function handleMovieSelect(movieId) {
+            selectedMovie = moviesData.find(m => m.id === movieId);
+            if (!selectedMovie) return;
+            
+            // Reset other state
+            selectedTheater = null;
+            selectedDate = null;
+            selectedTime = null;
+            
+            // 1. Generate the date bar (which will auto-click the first date)
+            generateShowtimesDateBar();
+            
+            // 2. Navigate to the new 'theaterSelect' page
+            navigateTo('theaterSelect');
+
+            // 3. renderTheaterSelectionList() will be called by the date bar's click handler
+        }
+
+        function handleMovieSearch() {
+            const searchTerm = searchBar.value.toLowerCase();
+            const movieCards = document.querySelectorAll('.movie-card');
+            movieCards.forEach(card => {
+                const title = card.querySelector('h3').textContent.toLowerCase();
+                card.classList.toggle('hidden', !title.includes(searchTerm));
+            });
+        }
+
+        // --- Carousel ---
+        function setupCarousel() {
+            const carouselInner = heroCarousel.querySelector('.carousel-inner');
+            const carouselDots = heroCarousel.querySelector('.carousel-dots');
+            carouselInner.innerHTML = ''; carouselDots.innerHTML = '';
+            const featuredMovies = carouselMovies.map(id => moviesData.find(m => m.id === id));
+
+            featuredMovies.forEach((movie, index) => {
+                if (!movie) return;
+                const item = document.createElement('div');
+                item.className = 'carousel-item h-full';
+                item.innerHTML = `
+                    <img src="${movie.poster}" alt="${movie.title}" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='https://placehold.co/1280x540/374151/ffffff?text=${movie.title.replace(/\s/g, '+')}';">
+                    <div class="absolute bottom-0 left-0 w-full h-full p-6 flex flex-col justify-end bg-gradient-to-t from-black/80 to-transparent">
+                        <h2 class="text-2xl md:text-4xl font-bold text-white hero-text">${movie.title}</h2>
+                        <button class="mt-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg text-sm w-max btn-hover-effect" data-movie-id="${movie.id}">Book Now</button>
+                    </div>`;
+                item.querySelector('button').addEventListener('click', () => handleMovieSelect(movie.id));
+                carouselInner.appendChild(item);
+
+                const dot = document.createElement('span');
+                dot.className = 'carousel-dot'; dot.dataset.index = index;
+                dot.addEventListener('click', () => { showCarouselSlide(index); resetCarouselTimer(); });
+                carouselDots.appendChild(dot);
+            });
+
+            heroCarousel.querySelector('.prev').addEventListener('click', () => {
+                let newIndex = currentCarouselIndex - 1; if (newIndex < 0) newIndex = featuredMovies.length - 1;
+                showCarouselSlide(newIndex); resetCarouselTimer();
+            });
+            heroCarousel.querySelector('.next').addEventListener('click', () => {
+                let newIndex = currentCarouselIndex + 1; if (newIndex >= featuredMovies.length) newIndex = 0;
+                showCarouselSlide(newIndex); resetCarouselTimer();
+            });
+            
+            resetCarouselTimer(); showCarouselSlide(0);
+        }
+        function resetCarouselTimer() {
+            if (carouselTimer) clearInterval(carouselTimer);
+            const featuredMovies = carouselMovies.map(id => moviesData.find(m => m.id === id));
+            carouselTimer = setInterval(() => {
+                let newIndex = currentCarouselIndex + 1; if (newIndex >= featuredMovies.length) newIndex = 0;
+                showCarouselSlide(newIndex);
+            }, 5000);
+        }
+        function showCarouselSlide(index) {
+            const slides = heroCarousel.querySelectorAll('.carousel-item');
+            const dots = heroCarousel.querySelectorAll('.carousel-dot');
+            slides.forEach((s,i)=> s.classList.toggle('active', i===index));
+            dots.forEach(d=> d.classList.remove('active'));
+            if (dots[index]) dots[index].classList.add('active');
+            currentCarouselIndex = index;
+        }
+
+        // --- === NEW FUNCTION === ---
+        // Handles clicking a time on the showtimes page
+        async function handleShowtimeClick(theater, time) {
+            if (!selectedMovie || !selectedShowtimesDate) {
+                showError("Something went wrong. Please go back and select a movie and date.");
+                return;
+            }
+
+            // Set all the global state variables
+            selectedTheater = theater;
+            selectedTime = time;
+            selectedDate = selectedShowtimesDate; // Use the date from the showtimes page
+            
+            // Reset seats
+            selectedSeats.clear();
+            occupiedSeats.clear();
+
+            // 1. Populate details on the (upcoming) seat page
+            detailMoviePoster.src = selectedMovie.poster;
+            detailMoviePoster.alt = selectedMovie.title;
+            detailMoviePoster.onerror = function(){ this.onerror=null; this.src=`https://placehold.co/400x600/374151/ffffff?text=${selectedMovie.title.replace(/\s/g,'+')}`; };
+            detailMovieTitle.textContent = selectedMovie.title;
+            detailMovieGenre.textContent = selectedMovie.genre;
+            detailMovieDescription.textContent = selectedMovie.description;
+            detailMovieRating.textContent = selectedMovie.rating;
+            detailMovieLang.textContent = selectedMovie.language;
+            detailTheaterName.textContent = selectedTheater.name;
+            detailTheaterLocation.textContent = selectedTheater.location;
+
+            // Clear AI output
+            aiOutput.classList.add('hidden'); aiOutput.innerHTML = '';
+            aiSummaryBtn.disabled = false; aiSummaryBtn.innerHTML = '✨ Generate AI Summary';
+            aiReasonsBtn.disabled = false; aiReasonsBtn.innerHTML = '✨ Why You\'ll Like This';
+
+            // 2. Show loading state on seat map
+            seatMap.innerHTML = '<p class="col-span-8 text-center text-gray-500 animate-pulse">Loading seat map...</p>';
+            
+            // 3. Navigate to the seat page
+            navigateTo('seats');
+            
+            // 4. Load the map
+            try {
+                await fetchOccupiedSeats();
+                generateSeatMap();
+                updateBookingSummary();
+            } catch (e) {
+                console.error("Failed to load seats:", e);
+                showError("Failed to load seat map. Please try again.");
+                navigateTo('theaterSelect'); // Go back if it fails
+            }
+        }
+
+        // --- === NEW FUNCTION === ---
+        // Renders the new BookMyShow-style theater list
+        function renderTheaterSelectionList() {
+            theaterSelectionList.innerHTML = '';
+            if (!selectedMovie) return;
+
+            theaters.forEach(theater => {
+                const card = document.createElement('div');
+                card.className = 'bg-gray-50 p-4 rounded-lg shadow-sm border border-gray-200';
+                
+                let timesHTML = '';
+                
+                // === THIS IS THE MAIN CHANGE ===
+                // 1. Get the timings for THIS specific theater from the movie's data
+                const theaterTimings = selectedMovie.timings_by_theater[theater.id] || [];
+
+                // 2. Check if there are any timings
+                if (theaterTimings.length > 0) {
+                    // 3. Loop over the *specific* timings, not the general list
+                    theaterTimings.forEach(time => {
+                        timesHTML += `<button class="time-btn px-4 py-2 border border-green-500 text-green-700 rounded-md font-medium hover:bg-green-50 hover:border-green-600 transition-colors" data-time="${time}">
+                                        ${time}
+                                    </button>`;
+                    });
+                } else {
+                    // 4. Show a message if no shows are available
+                    timesHTML = '<p class="text-sm text-gray-500">No shows available for this movie.</p>';
+                }
+                // === END OF CHANGE ===
+
+                card.innerHTML = `
+                    <h3 class="text-xl font-semibold text-gray-900">${theater.name}</h3>
+                    <p class="text-sm text-gray-600 mb-4">${theater.location}</p>
+                    <div class="flex flex-wrap gap-2">
+                        ${timesHTML}
+                    </div>
+                `;
+                
+                // Add listeners to the time buttons AFTER creating them
+                card.querySelectorAll('.time-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        // Pass the full 'theater' object and the 'time' string
+                        handleShowtimeClick(theater, btn.dataset.time);
+                    });
+                });
+
+                theaterSelectionList.appendChild(card);
+            });
+        }
+
+        // --- === NEW FUNCTION === ---
+        // Renders the date bar on the showtimes page
+        function generateShowtimesDateBar() {
+            if (!showtimesDateBar) return; // Failsafe
+            showtimesDateBar.innerHTML = '';
+            const today = new Date();
+            const days = ['Today', 'Tomorrow'];
+            for (let i = 2; i < 7; i++) {
+                const d = new Date(today);
+                d.setDate(today.getDate() + i);
+                days.push(d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }));
+            }
+
+            days.forEach((label, idx) => {
+                const date = new Date();
+                date.setDate(date.getDate() + idx);
+                const dateString = date.toISOString().split('T')[0];
+                const button = document.createElement('button');
+                button.className = 'flex-1 sm:flex-auto px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500';
+                button.textContent = label;
+                button.dataset.date = dateString;
+
+                button.addEventListener('click', () => {
+                    // 1. Update global state
+                    selectedShowtimesDate = dateString;
+                    
+                    // 2. Update active button UI
+                    Array.from(showtimesDateBar.children).forEach(c => c.classList.remove('bg-indigo-600', 'text-white'));
+                    button.classList.add('bg-indigo-600', 'text-white');
+                    
+                    // 3. Re-render the list of theaters/times for this date
+                    renderTheaterSelectionList();
+                });
+                showtimesDateBar.appendChild(button);
+            });
+
+            // Auto-select the first date
+            if (showtimesDateBar.children.length > 0) {
+                showtimesDateBar.children[0].click();
+            }
+        }
+
+        // --- Theater Selection ---
+        // === THIS FUNCTION WAS REPLACED ===
+        function renderTheaterSelection() {
+            // This function is now just a wrapper
+            // It's called by generateShowtimesDateBar's click handler
+            renderTheaterSelectionList();
+        }
+
+        // === THIS FUNCTION WAS DELETED ===
+        /*
+        function handleTheaterSelect(theater) {
+            // ... (all old code was removed) ...
+        }
+        */
+
+        // --- Seat Selection ---
+        function resetBookingProcess() {
+            selectedDate = null; selectedTime = null; selectedSeats.clear(); occupiedSeats.clear();
+            // We no longer need to clear time/seat map here as they are on a different page
+            // timeSelectionContainer.classList.add('hidden'); timeSelection.innerHTML = '';
+            // seatMapContainer.classList.add('hidden'); seatMap.innerHTML = '';
+            updateBookingSummary();
+        }
+
+        function generateSeatMap() {
+            seatMap.innerHTML = '';
+            const rows = ['A','B','C','D','E','F']; const cols = 8;
+            for (const row of rows) {
+                for (let col=1; col<=cols; col++) {
+                    const seatId = `${row}${col}`;
+                    if (col===3 || col===7) {
+                        const gap = document.createElement('div'); gap.className='seat gap'; seatMap.appendChild(gap);
+                    }
+                    const seatEl = document.createElement('div');
+                    seatEl.className = 'seat'; seatEl.dataset.seatId = seatId; seatEl.textContent = seatId;
+                    if (occupiedSeats.has(seatId)) { seatEl.classList.add('occupied'); }
+                    else { seatEl.addEventListener('click', () => handleSeatClick(seatEl, seatId)); }
+                    seatMap.appendChild(seatEl);
+                }
+            }
+        }
+        function handleSeatClick(seatElement, seatId) {
+            if (seatElement.classList.contains('occupied')) return;
+            if (selectedSeats.has(seatId)) { selectedSeats.delete(seatId); seatElement.classList.remove('selected'); }
+            else { selectedSeats.add(seatId); seatElement.classList.add('selected'); }
+            updateBookingSummary();
+        }
+        function updateBookingSummary() {
+            if (selectedSeats.size === 0) {
+                selectedSeatsText.textContent = 'None'; totalPriceText.textContent = 'Rs 0';
+            } else {
+                const seatsArray = Array.from(selectedSeats).sort();
+                selectedSeatsText.textContent = seatsArray.join(', ');
+                totalPriceText.textContent = `Rs ${selectedSeats.size * selectedMovie.price}`;
+            }
+            // MODIFIED: The check is now just for seats, since date/time are pre-selected
+            const ready = selectedSeats.size > 0;
+            bookNowBtn.disabled = !ready;
+            bookNowBtn.classList.toggle('opacity-50', !ready);
+            bookNowBtn.classList.toggle('cursor-not-allowed', !ready);
+            bookingError.classList.toggle('hidden', !!ready);
+            if (!ready) bookingError.textContent = 'Please select at least one seat.';
+        }
+
+        // --- Firebase Logic ---
+        async function fetchOccupiedSeats() {
+            if (!selectedMovie || !selectedTheater || !selectedDate || !selectedTime) return;
+            const docId = `${selectedMovie.id}_${selectedTheater.id}_${selectedDate}_${selectedTime}`.replace(/[\s.:]/g, '-');
+            const docPath = `artifacts/${appId}/public/data/bookings/${docId}`;
+            const docRef = doc(db, docPath);
+            occupiedSeats.clear();
+            try {
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    if (data.seats && Array.isArray(data.seats)) { occupiedSeats = new Set(data.seats); }
+                }
+            } catch (error) {
+                console.error("Error fetching occupied seats:", error);
+                showError("Could not load seat map. Please try again.");
+            }
+        }
+
+        async function bookSeats() {
+            if (!selectedMovie || !selectedTheater || !selectedDate || !selectedTime || selectedSeats.size === 0) return false;
+            const user = auth.currentUser;
+            if (!user) { showError("You must be logged in to book seats."); return false; }
+            const docId = `${selectedMovie.id}_${selectedTheater.id}_${selectedDate}_${selectedTime}`.replace(/[\s.:]/g, '-');
+            const docPath = `artifacts/${appId}/public/data/bookings/${docId}`;
+            const docRef = doc(db, docPath);
+            const userBookingsPath = `artifacts/${appId}/users/${user.uid}/bookings`;
+            const userBookingsCollection = collection(db, userBookingsPath);
+            let success = false;
+            try {
+                await runTransaction(db, async (transaction) => {
+                    const snap = await transaction.get(docRef);
+                    let currentBookedSeats = snap.exists() ? (snap.data().seats || []) : [];
+                    const newBookedSeats = Array.from(selectedSeats);
+                    const conflict = newBookedSeats.some(seat => currentBookedSeats.includes(seat));
+                    if (conflict) { throw new Error("Some seats are already booked. Please select different seats."); }
+                    const updatedSeats = [...currentBookedSeats, ...newBookedSeats];
+                    transaction.set(docRef, { seats: updatedSeats }, { merge: true });
+                });
+                
+                // === MODIFIED THIS OBJECT ===
+                const bookingRecord = {
+                    userId: user.uid,
+                    movieId: selectedMovie.id,
+                    movieTitle: selectedMovie.title,
+                    poster: selectedMovie.poster,
+                    theaterId: selectedTheater.id, // <-- ADDED
+                    theaterName: selectedTheater.name,
+                    theaterLocation: selectedTheater.location,
+                    date: selectedDate,
+                    time: selectedTime,
+                    seats: Array.from(selectedSeats),
+                    totalPrice: selectedSeats.size * selectedMovie.price,
+                    bookedAt: new Date().toISOString(),
+                    status: 'confirmed' // <-- ADDED
+                };
+                await addDoc(userBookingsCollection, bookingRecord);
+                success = true;
+            } catch (error) {
+                console.error("Booking transaction failed: ", error);
+                showError(error.message || "Booking failed. Please try refreshing and selecting new seats.");
+                await fetchOccupiedSeats(); generateSeatMap(); selectedSeats.clear(); updateBookingSummary();
+            }
+            return success;
+        }
+
+        // --- === NEW FUNCTION FOR CANCELLATION === ---
+        async function handleCancelBooking(bookingId, buttonElement) {
+            const user = auth.currentUser;
+            if (!user) {
+                showError("You must be logged in to cancel.");
+                return;
+            }
+
+            // Disable the button to prevent double-clicks
+            if (buttonElement) {
+                buttonElement.disabled = true;
+                buttonElement.innerHTML = `
+                    <svg class="animate-spin -ml-1 mr-2 h-5 w-5 inline-block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Cancelling...`;
+            }
+
+            const userBookingPath = `artifacts/${appId}/users/${user.uid}/bookings/${bookingId}`;
+            const userBookingRef = doc(db, userBookingPath);
+
+            try {
+                await runTransaction(db, async (transaction) => {
+                    // 1. Get the user's booking details first
+                    const bookingSnap = await transaction.get(userBookingRef);
+                    if (!bookingSnap.exists()) {
+                        throw new Error("This booking does not exist.");
+                    }
+                    
+                    const bookingData = bookingSnap.data();
+                    
+                    // 2. Check if already cancelled
+                    if (bookingData.status === 'cancelled') {
+                        throw new Error("This booking is already cancelled.");
+                    }
+
+                    // 3. Construct the path to the public seat map document
+                    const { movieId, theaterId, date, time, seats: seatsToCancel } = bookingData;
+                    if (!movieId || !theaterId || !date || !time || !seatsToCancel) {
+                        console.error("Incomplete booking data:", bookingData);
+                        throw new Error("Booking data is incomplete. Cannot process cancellation.");
+                    }
+                    
+                    const publicDocId = `${movieId}_${theaterId}_${date}_${time}`.replace(/[\s.:]/g, '-');
+                    const publicDocPath = `artifacts/${appId}/public/data/bookings/${publicDocId}`;
+                    const publicBookingRef = doc(db, publicDocPath);
+
+                    // 4. Get the current public seat map
+                    const publicSnap = await transaction.get(publicBookingRef);
+                    let currentBookedSeats = [];
+                    if (publicSnap.exists()) {
+                        currentBookedSeats = publicSnap.data().seats || [];
+                    }
+
+                    // 5. Remove the cancelled seats from the public list
+                    const newPublicSeats = currentBookedSeats.filter(seat => !seatsToCancel.includes(seat));
+
+                    // 6. Update the public seat map in the transaction
+                    transaction.set(publicBookingRef, { seats: newPublicSeats }, { merge: true });
+
+                    // 7. Update the user's private booking in the transaction
+                    transaction.update(userBookingRef, { status: 'cancelled' });
+                });
+
+                // If successful, onSnapshot will auto-update the UI.
+                console.log("Booking cancelled successfully!");
+                
+            } catch (error) {
+                console.error("Cancellation failed: ", error);
+                showError(error.message || "Failed to cancel booking. Please try again.");
+                // Re-enable the button if it failed (the snapshot won't refresh)
+                if (buttonElement) {
+                    buttonElement.disabled = false;
+                    buttonElement.textContent = 'Cancel Booking';
+                }
+            }
+        }
+
+
+        // --- My Bookings ---
+        // === THIS FUNCTION WAS FULLY REPLACED ===
+        function listenForBookings() {
+            const user = auth.currentUser; if (!user) return;
+            bookingsList.innerHTML = ''; if (bookingsUnsubscribe) bookingsUnsubscribe();
+            const userBookingsPath = `artifacts/${appId}/users/${user.uid}/bookings`;
+            const q = query(collection(db, userBookingsPath));
+            bookingsUnsubscribe = onSnapshot(q, (qs) => {
+                if (qs.empty) { noBookingsMessage.classList.remove('hidden'); bookingsList.innerHTML=''; return; }
+                noBookingsMessage.classList.add('hidden'); bookingsList.innerHTML = '';
+                
+                const bookings = []; 
+                // Get the document ID along with the data
+                qs.forEach(doc => bookings.push({ id: doc.id, ...doc.data() }));
+                
+                bookings.sort((a,b)=> new Date(b.bookedAt) - new Date(a.bookedAt));
+                
+                bookings.forEach(b => {
+                    const el = document.createElement('div');
+                    
+                    // Check status and apply styles
+                    const isCancelled = b.status === 'cancelled';
+                    el.className = `bg-gray-50 p-4 rounded-lg shadow-sm border border-gray-200 flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4 ${isCancelled ? 'opacity-60 bg-gray-100' : ''}`;
+                    
+                    const bookingDate = new Date(b.date + 'T00:00:00').toLocaleDateString(undefined, { day:'numeric', month:'short', year:'numeric' });
+                    
+                    // Add status text and conditional button
+                    el.innerHTML = `
+                        <img src="${b.poster}" alt="${b.movieTitle}" class="w-full sm:w-20 h-auto sm:h-28 object-cover rounded" onerror="this.onerror=null;this.src='https://placehold.co/80x112/374151/ffffff?text=${b.movieTitle.replace(/\s/g, '+')}';">
+                        <div class="flex-grow">
+                            <h3 class="text-xl font-semibold text-indigo-600">${b.movieTitle}</h3>
+                            <p class="text-gray-800 font-medium">${b.theaterName}, ${b.theaterLocation}</p>
+                            <p class="text-gray-600">${bookingDate} at ${b.time}</p>
+                            <p class="text-gray-600">Seats: <span class="font-bold text-gray-800">${b.seats.join(', ')}</span></p>
+                            <p class="text-gray-600">Total: <span class="font-bold text-gray-800">Rs ${b.totalPrice}</span></p>
+                            ${isCancelled ? '<p class="text-lg font-bold text-red-600 mt-2">CANCELLED</p>' : ''}
+                        </div>
+                        ${!isCancelled ? 
+                            `<button class="cancel-booking-btn flex-shrink-0 bg-red-500 hover:bg-red-600 text-white font-medium py-2 px-4 rounded-lg transition-colors btn-hover-effect self-start sm:self-center" data-booking-id="${b.id}">
+                                Cancel Booking
+                            </button>` : 
+                            `<button class="flex-shrink-0 bg-gray-400 text-white font-medium py-2 px-4 rounded-lg cursor-not-allowed self-start sm:self-center" disabled>
+                                Cancelled
+                            </button>`
+                        }
+                    `;
+                    bookingsList.appendChild(el);
+                });
+
+                // Add event listeners *after* all cards are in the DOM
+                bookingsList.querySelectorAll('.cancel-booking-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const bookingId = e.target.dataset.bookingId;
+                        if (confirm('Are you sure you want to cancel this booking? This action cannot be undone.')) {
+                            handleCancelBooking(bookingId, e.target);
+                        }
+                    });
+                });
+
+            }, (error) => {
+                console.error("Error listening for bookings:", error);
+                showError("Could not load your bookings.");
+            });
+        }
+        
+        // --- Static Theaters Page ---
+        function renderTheatersList() {
+            theatersList.innerHTML = '';
+            theaters.forEach(theater => {
+                const li = document.createElement('li');
+                li.className = 'border-b border-gray-200 pb-4';
+                li.innerHTML = `<h2 class="text-xl font-semibold text-indigo-600">${theater.name}</h2><p class="text-gray-600">${theater.location}</p>`;
+                theatersList.appendChild(li);
+            });
+        }
+
+        // --- Razorpay Payment ---
+        function handleBookNowClick() {
+            const user = auth.currentUser;
+            const totalPrice = selectedSeats.size * selectedMovie.price;
+            if (!user || user.isAnonymous) {
+                isLoginMode = true; updateAuthModalUI(); authModal.classList.add("active"); return;
+            }
+            const userEmailForPayment = user.email || 'guest@example.com';
+            const userNameForPayment = (user.email) ? user.email.split('@')[0] : 'Guest';
+            const options = {
+                key: "rzp_test_1DP5mmOlF5G5ag",
+                amount: totalPrice * 100,
+                currency: "INR",
+                name: "Cinego",
+                description: `Tickets for ${selectedMovie.title}`,
+                image: "https://i.imgur.com/8qR4Yot.png",
+                handler: async function (response) {
+                    bookNowBtn.disabled = true;
+                    bookNowBtn.innerHTML = `
+                        <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        Confirming...`;
+                    const bookingSuccess = await bookSeats();
+                    if (bookingSuccess) {
+                        confirmMovie.textContent = selectedMovie.title;
+                        confirmTheater.textContent = `${selectedTheater.name}, ${selectedTheater.location}`;
+                        confirmDate.textContent = new Date(selectedDate + 'T00:00:00').toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+                        confirmTime.textContent = selectedTime;
+                        confirmSeats.textContent = Array.from(selectedSeats).sort().join(', ');
+                        navigateTo('confirm');
+                    } else {
+                        bookNowBtn.disabled = false; bookNowBtn.innerHTML = 'Book Now';
+                    }
+                },
+                prefill: { name: userNameForPayment, email: userEmailForPayment },
+                theme: { color: "#4F46E5" }
+            };
+            const rzp = new Razorpay(options);
+            rzp.on('payment.failed', function (response){
+                console.error("Razorpay failure response:", response);
+                showError(`Payment failed: ${response.error.description}`);
+            });
+            rzp.open();
+        }
+
+        // --- Gemini AI ---
+        async function callGeminiAPI(prompt) {
+            aiOutput.classList.remove('hidden');
+            aiOutput.innerHTML = '<p class="text-center animate-pulse">✨ Generating AI response...</p>';
+            const apiKey = "AIzaSyA6Y_FgmjmKXonUbtlAdGv6igQY888Wrqs"; // This key is visible in the code, replace if sensitive
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                systemInstruction: { parts: [{ text: "You are a helpful movie assistant. Respond concisely and informatively." }] },
+                generationConfig: { temperature: 0.7, responseMimeType: "text/plain" }
+            };
+            try {
+                const response = await fetch(apiUrl, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(payload) });
+                if (!response.ok) throw new Error(`API call failed with status ${response.status}`);
+                const result = await response.json();
+                if (result.promptFeedback && result.promptFeedback.blockReason) throw new Error(`AI request was blocked: ${result.promptFeedback.blockReason}`);
+                const candidate = result.candidates?.[0];
+                if (!candidate) throw new Error("Invalid response from AI (no candidate).");
+                if (candidate.content?.parts?.[0]?.text) return candidate.content.parts[0].text;
+                throw new Error("Invalid response from AI (unknown structure).");
+            } catch (error) {
+                console.error("Gemini API call failed:", error);
+                throw new Error(`Failed to generate AI content: ${error.message}`);
+            }
+        }
+        async function handleAiSummary() {
+            aiSummaryBtn.disabled = true;
+            aiSummaryBtn.innerHTML = '<svg class="animate-spin h-5 w-5 mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>Generating...';
+            const prompt = `Generate a new, one-paragraph summary for the movie: ${selectedMovie.title}.`;
+            try { const response = await callGeminiAPI(prompt); aiOutput.innerHTML = response.replace(/\n/g, '<br>'); }
+            catch (error) { aiOutput.innerHTML = `<p class="text-red-600">Error: ${error.message}</p>`; }
+            aiSummaryBtn.disabled = false; aiSummaryBtn.innerHTML = '✨ Generate AI Summary';
+        }
+        async function handleAiReasons() {
+            aiReasonsBtn.disabled = true;
+            aiReasonsBtn.innerHTML = '<svg class="animate-spin h-5 w-5 mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>Generating...';
+            const prompt = `Give me three compelling bullet points on why I would like the movie: ${selectedMovie.title}. Start the response directly with the bullet points.`;
+            try {
+                const response = await callGeminiAPI(prompt);
+                let html = response.replace(/\n/g, '<br>').replace(/\*/g, '•');
+                aiOutput.innerHTML = `<p>Here's why you'll like this movie:</p><div class="mt-2">${html}</div>`;
+            } catch (error) {
+                aiOutput.innerHTML = `<p class="text-red-600">Error: ${error.message}</p>`;
+            }
+            aiReasonsBtn.disabled = false; aiReasonsBtn.innerHTML = '✨ Why You\'ll Like This';
+        }
+
+        // --- Contact Page ---
+        function handleContactSubmit(e) {
+            e.preventDefault();
+            contactSuccess.classList.add('hidden');
+            const submitBtn = contactForm.querySelector('button[type="submit"]');
+            submitBtn.disabled = true; submitBtn.textContent = 'Sending...';
+            setTimeout(() => {
+                contactForm.reset(); submitBtn.disabled = false; submitBtn.textContent = 'Send Message';
+                contactSuccess.classList.remove('hidden');
+            }, 1000);
+        }
+        
+        // --- Auth Modal UI ---
+        function updateAuthModalUI() {
+            authError.classList.add("hidden"); authError.textContent = "";
+            authModalTitle.textContent = isLoginMode ? "Login" : "Sign Up";
+            authSubmitBtn.textContent = isLoginMode ? "Login" : "Sign Up";
+            authToggle.innerHTML = isLoginMode
+                ? `Don't have an account? <span class="text-indigo-600 hover:underline">Sign up</span>`
+                : `Already have an account? <span class="text-indigo-600 hover:underline">Login</span>`;
+        }
+
+        // --- Auth Error Handling (Consolidated) ---
+        function handleAuthError(error, formType) {
+            let message = "An unknown error occurred.";
+            // Determine which error element to show the message in
+            let errorEl;
+            if (formType === 'login') errorEl = loginError;
+            else if (formType === 'signup') errorEl = signupError;
+            else if (formType === 'modal') errorEl = authError;
+            else if (formType === 'phone-login') errorEl = phoneError;
+            else if (formType === 'phone-modal') errorEl = modalPhoneError;
+            else errorEl = loginError; // Default fallback
+
+            console.error(`Auth Error (${formType}):`, error.code, error.message);
+
+            switch (error.code) {
+                case 'auth/invalid-email': message = 'Please enter a valid email address.'; break;
+                case 'auth/user-not-found':
+                case 'auth/wrong-password':
+                case 'auth/invalid-credential': message = 'Invalid email or password.'; break;
+                case 'auth/email-already-in-use': message = 'This email is already registered. Please login.'; break;
+                case 'auth/weak-password': message = 'Password should be at least 6 characters.'; break;
+                
+                // FIX: Add specific case for unauthorized-domain
+                case 'auth/unauthorized-domain':
+                    message = `This domain is not authorized. Please add the following domain to your Firebase Authentication 'Authorized domains' list: ${window.location.origin}`;
+                    break;
+
+                // THIS IS THE FIX: Specific messages for config errors
+                case 'auth/operation-not-allowed': 
+                    message = 'Login method disabled. Please enable Email/Password and Google sign-in in your Firebase Console.'; 
+                    break;
+                case 'auth/internal-error':
+                    message = 'Internal Error. This often means Phone Auth is not enabled or reCAPTCHA is misconfigured in your Firebase/Google Cloud project.';
+                    break;
+                case 'auth/too-many-requests': message = 'Too many attempts. Please try again later.'; break;
+                default: message = error.message;
+            }
+            
+            if (errorEl) { errorEl.textContent = message; errorEl.classList.remove("hidden"); }
+            
+            // Re-enable buttons
+            if (loginForm.querySelector('button')) loginForm.querySelector('button').disabled = false;
+            if (signupForm.querySelector('button')) signupForm.querySelector('button').disabled = false;
+            authSubmitBtn.disabled = false;
+            authSubmitBtn.innerHTML = isLoginMode ? "Login" : "Sign Up";
+            phoneSendBtn.disabled = false;
+            phoneVerifyBtn.disabled = false;
+            modalPhoneSend.disabled = false;
+            modalPhoneVerify.disabled = false;
+        }
+        
+        async function handleAuthSubmit(e) {
+            e.preventDefault();
+            authError.classList.add("hidden");
+            authSubmitBtn.disabled = true;
+            authSubmitBtn.innerHTML = `<svg class="animate-spin h-5 w-5 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
+            const email = authEmail.value.trim(); const password = authPassword.value.trim();
+            try {
+                if (isLoginMode) { await signInWithEmailAndPassword(auth, email, password); }
+                else { await createUserWithEmailAndPassword(auth, email, password); }
+                authModal.classList.remove("active"); authForm.reset();
+            } catch (error) { handleAuthError(error, 'modal'); }
+            finally { if(authSubmitBtn.disabled) { authSubmitBtn.disabled = false; authSubmitBtn.innerHTML = isLoginMode ? "Login" : "Sign Up"; } }
+        }
+        
+        async function handleLogout() {
+            try { if (bookingsUnsubscribe) { bookingsUnsubscribe(); bookingsUnsubscribe = null; } await signOut(auth); }
+            catch (err) { console.error("Logout error:", err); showError("Failed to log out. Please try again."); }
+        }
+
+        // --- GOOGLE SIGN-IN ---
+        async function signInWithGoogleFlow() {
+            try {
+                const provider = new GoogleAuthProvider();
+                await signInWithPopup(auth, provider);
+                // On success, onAuthStateChanged will handle the rest
+                authModal.classList.remove('active');
+            } catch (error) {
+                console.error("Google sign-in error:", error);
+                // Handle error in both login page and modal contexts
+                handleAuthError(error, 'login'); 
+                handleAuthError(error, 'modal');
+            }
+        }
+
+        // --- PHONE SIGN-IN HELPERS ---
+        function ensureLoginRecaptcha() {
+            if (!recaptchaVerifierLogin) {
+                recaptchaVerifierLogin = new RecaptchaVerifier(auth, 'recaptcha-container', { 
+                    'size': 'invisible',
+                    'callback': (response) => { console.log("Login reCAPTCHA verified"); },
+                    'expired-callback': () => { console.warn("Login reCAPTCHA expired"); }
+                });
+            }
+            return recaptchaVerifierLogin;
+        }
+        function ensureModalRecaptcha() {
+            if (!recaptchaVerifierModal) {
+                recaptchaVerifierModal = new RecaptchaVerifier(auth, 'recaptcha-container-modal', { 
+                    'size': 'invisible',
+                    'callback': (response) => { console.log("Modal reCAPTCHA verified"); },
+                    'expired-callback': () => { console.warn("Modal reCAPTCHA expired"); }
+                });
+            }
+            return recaptchaVerifierModal;
+        }
+        function setPhoneError(el, msg, code = null) {
+            // THIS IS THE FIX: More specific error for internal-error
+            if (code === 'auth/internal-error') {
+                 el.textContent = 'Phone Auth Error: Please enable Phone Sign-In and check reCAPTCHA/Play Integrity settings in your Firebase/Google Cloud Console.';
+            } else {
+                el.textContent = msg;
+            }
+            el.classList.remove('hidden');
+            setTimeout(()=> el.classList.add('hidden'), 7000); // Increased timeout for long message
+        }
+
+        async function sendOtp(phone, context='login') {
+            const btn = context === 'login' ? phoneSendBtn : modalPhoneSend;
+            const errorEl = context === 'login' ? phoneError : modalPhoneError;
+            btn.disabled = true;
+            try {
+                const verifier = context === 'login' ? ensureLoginRecaptcha() : ensureModalRecaptcha();
+                phoneConfirmationResult = await signInWithPhoneNumber(auth, phone, verifier);
+                setPhoneError(errorEl, "OTP sent!");
+            } catch (error) {
+                console.error("Send OTP error:", error);
+                setPhoneError(errorEl, error.message || "Failed to send OTP. Check number format and try again.", error.code);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+        async function verifyOtp(code, context='login') {
+            const btn = context === 'login' ? phoneVerifyBtn : modalPhoneVerify;
+            const errorEl = context === 'login' ? phoneError : modalPhoneError;
+            btn.disabled = true;
+            try {
+                if (!phoneConfirmationResult) throw new Error("Please request OTP first.");
+                await phoneConfirmationResult.confirm(code);
+                if (context === 'login') { otpInput.value = ''; }
+                else { modalOtpInput.value = ''; }
+                authModal.classList.remove('active');
+                // onAuthStateChanged will handle the successful login
+            } catch (error) {
+                console.error("Verify OTP error:", error);
+                setPhoneError(errorEl, error.message || "Invalid OTP. Try again.", error.code);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        // --- Main App Initialization ---
+        function initializeAppUI() {
+            if (isAppInitialized) return;
+            setupNavListeners();
+            backToMoviesBtnTheater.addEventListener('click', () => navigateTo('movie'));
+            backToTheatersBtn.addEventListener('click', () => navigateTo('theaterSelect'));
+            backToHomeBtn.addEventListener('click', () => navigateTo('movie'));
+            bookNowBtn.addEventListener('click', handleBookNowClick);
+            searchBar.addEventListener('input', handleMovieSearch);
+            aiSummaryBtn.addEventListener('click', handleAiSummary);
+            aiReasonsBtn.addEventListener('click', handleAiReasons);
+            closeAuthBtn.addEventListener("click", () => authModal.classList.remove("active"));
+            authToggle.addEventListener("click", () => { isLoginMode = !isLoginMode; updateAuthModalUI(); });
+            authForm.addEventListener("submit", handleAuthSubmit);
+            contactForm.addEventListener('submit', handleContactSubmit);
+
+            // NEW: Social/Phone listeners (Login page)
+            googleLoginBtn.addEventListener('click', signInWithGoogleFlow);
+            phoneSendBtn.addEventListener('click', async () => {
+                const phone = phoneInput.value.trim();
+                if (!phone) return setPhoneError(phoneError, "Enter phone in +CCXXXXXXXXXX format.");
+                await sendOtp(phone, 'login');
+            });
+            phoneVerifyBtn.addEventListener('click', async () => {
+                const code = otpInput.value.trim();
+                if (!code) return setPhoneError(phoneError, "Enter the OTP you received.");
+                await verifyOtp(code, 'login');
+            });
+
+            // NEW: Modal social/phone
+            modalGoogleBtn.addEventListener('click', signInWithGoogleFlow);
+            modalPhoneSend.addEventListener('click', async () => {
+                const phone = modalPhoneInput.value.trim();
+                if (!phone) return setPhoneError(modalPhoneError, "Enter phone in +CCXXXXXXXXXX format.");
+                await sendOtp(phone, 'modal');
+            });
+            modalPhoneVerify.addEventListener('click', async () => {
+                const code = modalOtpInput.value.trim();
+                if (!code) return setPhoneError(modalPhoneError, "Enter the OTP you received.");
+                await verifyOtp(code, 'modal');
+            });
+
+            // Render content
+            renderMovieCards(); setupCarousel(); renderTheatersList();
+            navigateTo('movie'); isAppInitialized = true;
+        }
+        
+        // --- Main Entry Point ---
+        function main() {
+            // Toggle login/signup panes
+            showSignupBtn.addEventListener('click', () => { loginFormContainer.classList.add('hidden'); signupFormContainer.classList.remove('hidden'); });
+            showLoginBtn.addEventListener('click', () => { signupFormContainer.classList.add('hidden'); loginFormContainer.classList.remove('hidden'); });
+
+            // Email/Password login
+            loginForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                loginError.classList.add('hidden');
+                const btn = e.target.querySelector('button[type="submit"]');
+                btn.disabled = true;
+                const email = loginForm['login-email'].value;
+                const password = loginForm['login-password'].value;
+                signInWithEmailAndPassword(auth, email, password)
+                    .catch(error => handleAuthError(error, 'login'))
+                    .finally(() => btn.disabled = false);
+            });
+            
+            // Email/Password signup
+            signupForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                signupError.classList.add('hidden');
+                const btn = e.target.querySelector('button[type="submit"]');
+                btn.disabled = true;
+                const email = signupForm['signup-email'].value;
+                const password = signupForm['signup-password'].value;
+                const confirmPassword = signupForm['signup-confirm-password'].value;
+                if (password !== confirmPassword) {
+                    signupError.textContent = 'Passwords do not match.'; signupError.classList.remove('hidden'); btn.disabled = false; return;
+                }
+                createUserWithEmailAndPassword(auth, email, password)
+                    .catch(error => handleAuthError(error, 'signup'))
+                    .finally(() => btn.disabled = false);
+            });
+
+            // Auth state controller
+            onAuthStateChanged(auth, (user) => {
+                if (user) {
+                    appPage.classList.remove('hidden'); loginPage.classList.add('hidden');
+                    const displayEmail = user.email || (user.phoneNumber ? user.phoneNumber : 'Logged In');
+                    if (user.isAnonymous) {
+                        userEmail.textContent = 'Guest';
+                        logoutBtn.textContent = 'Login/Sign Up';
+                        mobileLogoutBtn.textContent = 'Login/Sign Up';
+                        logoutBtn.onclick = () => { isLoginMode = true; updateAuthModalUI(); authModal.classList.add("active"); };
+                        mobileLogoutBtn.onclick = () => { isLoginMode = true; updateAuthModalUI(); authModal.classList.add("active"); document.getElementById('mobile-menu').classList.add('hidden'); };
+                    } else {
+                        userEmail.textContent = displayEmail;
+                        logoutBtn.textContent = 'Logout';
+                        mobileLogoutBtn.textContent = 'Logout';
+                        logoutBtn.onclick = handleLogout;
+                        mobileLogoutBtn.onclick = handleLogout;
+                        authModal.classList.remove("active");
+                    }
+                    userNavContainer.classList.remove('hidden');
+                    initializeAppUI();
+                } else {
+                    appPage.classList.add('hidden'); loginPage.classList.remove('hidden');
+                    isAppInitialized = false;
+                    if (carouselTimer) clearInterval(carouselTimer);
+                    if (bookingsUnsubscribe) bookingsUnsubscribe();
+                    signInAnonymously(auth).catch(error => {
+                        console.error("Anonymous sign-in failed:", error);
+                        if (loginError) { loginError.textContent = "Cannot connect to authentication service."; loginError.classList.remove('hidden'); }
+                    });
+                }
+            });
+
+            // Initial sign-in
+            if (initialAuthToken) {
+                signInWithCustomToken(auth, initialAuthToken).catch(error => {
+                    console.error("Custom token sign-in failed:", error);
+                    signInAnonymously(auth).catch(err => console.error("Anonymous sign-in failed:", err));
+                });
+            } else {
+                signInAnonymously(auth).catch(error => {
+                    console.error("Anonymous sign-in failed:", error);
+                    if (loginError) { loginError.textContent = "Cannot connect to authentication service."; loginError.classList.remove('hidden'); }
+                });
+            }
+        }
+
+        if (typeof app !== 'undefined') { document.addEventListener('DOMContentLoaded', main); }
+    </script>
+</body>
+</html>
